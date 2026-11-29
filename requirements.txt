@@ -1,0 +1,5 @@
+cassandra-driver
+faker
+pymongo
+pydgraph
+pyasyncore
