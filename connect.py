@@ -2,6 +2,7 @@ import os
 import logging
 from pymongo import MongoClient
 from cassandra.cluster import Cluster
+from cassandra.io.asyncioreactor import AsyncioConnection
 import pydgraph
 
 logging.basicConfig(level=logging.INFO)
@@ -14,8 +15,7 @@ def get_mongo_database():
     """
     try:
         client = MongoClient('mongodb://localhost:27017/')
-        # Seleccionamos la base de datos para el proyecto
-        db = client.viajes_masamadre 
+        db = client.viajes_masamadre
         logger.info("Conexión a MongoDB exitosa.")
         return db
     except Exception as e:
@@ -29,7 +29,10 @@ def get_cassandra_session():
     """
     try:
         cluster_ips = os.getenv('CASSANDRA_CLUSTER_IPS', '127.0.0.1')
-        cluster = Cluster(cluster_ips.split(','))
+        cluster = Cluster(
+            cluster_ips.split(','),
+            connection_class=AsyncioConnection,
+        )
         session = cluster.connect()
         logger.info(f"Conexión a Cassandra exitosa en {cluster_ips}.")
         return session
@@ -52,9 +55,8 @@ def get_dgraph_client():
         return None
 
 if __name__ == "__main__":
-    # Prueba rápida de conexiones al ejecutar el script directamente
     print("Probando conexiones a las bases de datos...\n")
-    
+
     mongo_db = get_mongo_database()
     cassandra_session = get_cassandra_session()
     dgraph_client = get_dgraph_client()
