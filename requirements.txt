@@ -1,5 +1,5 @@
 cassandra-driver
-faker
+faker==40.63.0
 pymongo
 pydgraph
 pyasyncore

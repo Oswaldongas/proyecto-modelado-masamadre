@@ -6,6 +6,9 @@ import uuid
 from cassandra.query import BatchStatement
 from faker import Faker
 
+# Usuarios, destinos y fecha de referencia compartidos con Mongo y Dgraph
+from Data.base_data import USERS, DEMO_USER_ID, CITY_NAMES as CITIES, TODAY
+
 log = logging.getLogger()
 
 KEYSPACE = "viajes_masamadre"
@@ -171,20 +174,7 @@ SELECT_CANCELLATIONS_BY_USER_DATE_RANGE = """
 """
 
 # Sample data
-# Usuarios fijos para usar en pantalla y en el video
-USERS = [
-    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000001"), "Usuario demo (datos para los 8 requerimientos)"),
-    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000002"), "Usuario 2"),
-    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000003"), "Usuario 3"),
-    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000004"), "Usuario 4"),
-    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000005"), "Usuario 5"),
-]
-DEMO_USER_ID = USERS[0][0]
-
-CITIES = [
-    'Cancún', 'Ciudad de México', 'Guadalajara', 'Monterrey', 'Puerto Vallarta', 'Los Cabos',
-    'Mérida', 'Oaxaca', 'Tulum', 'Playa del Carmen', 'San Miguel de Allende', 'Querétaro'
-]
+# USERS, DEMO_USER_ID, CITIES y TODAY vienen de Data/base_data.py
 ORIGINS = ['Guadalajara', 'Ciudad de México', 'Monterrey', 'Tijuana', 'Puebla']
 SEARCH_TYPES = ['vuelo', 'hotel']
 TRIP_TYPES = ['vuelo', 'hotel', 'ambos']
@@ -201,7 +191,6 @@ fake = Faker("es_MX")
 Faker.seed(2026)
 
 
-TODAY = datetime.datetime(2026, 11, 29)
 DATA_START = datetime.datetime(2025, 6, 1)
 RESERVATIONS_END = datetime.datetime(2026, 10, 31)
 
@@ -263,8 +252,9 @@ def next_day(end_date):
 def set_user_id():
     """Muestra los usuarios de ejemplo y pide uno (Enter = usuario demo)."""
     print("\nUsuarios de ejemplo:")
-    for user_id, name in USERS:
-        print(f"  - {user_id} ({name})")
+    for user in USERS[:5]:
+        demo = ", usuario demo" if user["user_id"] == DEMO_USER_ID else ""
+        print(f"  - {user['user_id']} ({user['name']}{demo})")
 
     while True:
         text = input("\n**** user_id a usar (vacío = usuario demo): ").strip()
@@ -371,8 +361,8 @@ def bulk_insert(session):
     search_user_stmt = session.prepare("INSERT INTO searches_by_user (user_id, search_timestamp, search_id, search_type, origin, destination, travel_date, filters_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     search_dest_stmt = session.prepare("INSERT INTO searches_by_destination (destination, search_timestamp, user_id, search_type, travel_date) VALUES (?, ?, ?, ?, ?)")
 
-    random_users = 55
-    users = [u for u, _ in USERS] + [new_uuid() for _ in range(random_users)]
+    # Los 60 usuarios compartidos de Data/base_data.py
+    users = [u["user_id"] for u in USERS]
 
     reservations = []
     searches = []

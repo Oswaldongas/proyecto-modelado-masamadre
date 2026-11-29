@@ -12,9 +12,17 @@ def get_mongo_database():
     """
     Establece la conexión a MongoDB.
     Basado en la configuración local del puerto 27017.
+    uuidRepresentation='standard' permite guardar uuid.UUID (los user_id compartidos).
+    MongoClient no se conecta al crearse, así que el ping confirma que Mongo responde
+    (si no responde en 3 segundos, regresa None).
     """
     try:
-        client = MongoClient('mongodb://localhost:27017/')
+        client = MongoClient(
+            'mongodb://localhost:27017/',
+            uuidRepresentation='standard',
+            serverSelectionTimeoutMS=3000,
+        )
+        client.admin.command('ping')
         db = client.viajes_masamadre
         logger.info("Conexión a MongoDB exitosa.")
         return db
@@ -44,10 +52,13 @@ def get_dgraph_client():
     """
     Establece la conexión estándar a Dgraph local.
     Requiere instalar: pip install pydgraph
+    El stub no se conecta al crearse, así que check_version confirma que Dgraph responde
+    (si no responde en 3 segundos, regresa None).
     """
     try:
         client_stub = pydgraph.DgraphClientStub('localhost:9080')
         client = pydgraph.DgraphClient(client_stub)
+        client.check_version(timeout=3)
         logger.info("Conexión a Dgraph exitosa en localhost:9080.")
         return client
     except Exception as e:
