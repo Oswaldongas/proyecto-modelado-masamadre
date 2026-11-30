@@ -49,6 +49,7 @@ def to_email_part(text):
 
 
 def build_users():
+    # Construye la lista de usuarios con user_id fijo, nombre, email y budget_category.
     users = [
         {"user_id": user_uuid(n), "name": name, "email": email, "budget_category": budget}
         for n, (name, email, budget) in enumerate(FIXED_USERS, start=1)
@@ -57,6 +58,7 @@ def build_users():
     # Instancia propia de Faker: su semilla no se mezcla con la de Cassandra
     fake = Faker("es_MX")
     fake.seed_instance(SEED)
+
     for n in range(len(FIXED_USERS) + 1, TOTAL_USERS + 1):
         first_name = fake.first_name()
         last_name_1 = fake.last_name()
@@ -70,9 +72,9 @@ def build_users():
         })
     return users
 
-
+# Se construye la lista de usuarios al importar este módulo, para que las tres bases la compartan.
 USERS = build_users()
-DEMO_USER_ID = USERS[0]["user_id"]
+DEMO_USER_ID = USERS[0]["user_id"] # El user_id del usuario demo (el primero de la lista)
 
 # Destinos
 # El orden es el mismo que usaba Cassandra en CITIES; cambiarlo cambiaría sus datos generados.

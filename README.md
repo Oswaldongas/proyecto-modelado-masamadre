@@ -13,7 +13,7 @@ Es una plataforma para buscar, reservar y recibir recomendaciones de viajes, ya 
 - **Dgraph:** guarda las conexiones entre usuarios y destinos para hacer recomendaciones.
 
 ## Qué hay en el repositorio
-- **Cassandra, Mongo y Dgraph:** una carpeta por cada base de datos. En Cassandra el código está en model.py.
+- **Cassandra, Mongo y Dgraph:** una carpeta por cada base de datos. En Mongo y Cassandra el código está en model.py.
 - **Data:** datos base que comparten las tres bases (ver abajo).
 - **connect.py:** conecta con las tres bases de datos.
 - **populate.py:** crea los datos de prueba con Faker y los guarda en las bases de datos.
@@ -44,6 +44,24 @@ Para hacer las 24 consultas con un mismo usuario, las tres bases usan los mismos
 - **CITY_NAMES** y **TODAY** (2026-11-29): los nombres de las ciudades y la fecha de referencia.
 
 Los datos salen iguales en cada ejecución. Los nombres de los usuarios 6 a 60 los genera Faker con su propia semilla, por eso la versión de Faker está fija en `requirements.txt`. Cada base genera aparte los datos que solo usa ella, como los hoteles en Mongo o el historial en Cassandra.
+
+## MongoDB
+Para prender MongoDB con Docker:
+
+```
+docker run -d --name mongodb -p 27017:27017 mongo:latest
+```
+
+MongoDB guarda los catálogos y las reservaciones en la base `viajes_masamadre`, con 4 colecciones:
+
+- **destinations:** los 12 destinos (título, descripción, precio base y su `destination_id` de `base_data`).
+- **hotels:** unos 100 hoteles en las 12 ciudades, con rating, precio por noche y amenidades.
+- **flights:** unos 300 vuelos entre las ciudades, con y sin escalas.
+- **reservations:** 500 reservaciones. Cada una guarda dentro los datos del cliente, una copia de sus vuelos (1 o 2), el hospedaje, el desglose del precio y el estado del pago (`Pagado`, `Pendiente` o `Cancelado`).
+
+Hay 7 índices, uno o dos por consulta: el de texto en `destinations` (en español, para que "playas" encuentre "playa"), uno en `flights`, dos en `hotels` y tres en `reservations`. Las 8 consultas usan `aggregate`.
+
+Los datos de prueba salen siempre iguales (menos los `ObjectId`) y cada consulta tiene datos garantizados con los valores por defecto del menú. En el menú, la opción **e** corre `explain()` de los requerimientos 2, 3, 5, 7 y 8, con índice y sin índice (`$natural`), para comparar cuántas llaves y documentos revisa cada una.
 
 ## Cassandra
 Para prender Cassandra con Docker:

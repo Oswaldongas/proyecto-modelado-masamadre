@@ -20,7 +20,7 @@ def get_mongo_database():
         client = MongoClient(
             'mongodb://localhost:27017/',
             uuidRepresentation='standard',
-            serverSelectionTimeoutMS=3000,
+            serverSelectionTimeoutMS=5000,
         )
         client.admin.command('ping')
         db = client.viajes_masamadre

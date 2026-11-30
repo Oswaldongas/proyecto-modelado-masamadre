@@ -1,9 +1,60 @@
-from connect import get_cassandra_session
+from connect import get_cassandra_session, get_mongo_database
 from Cassandra import model as cassandra_model
+from Mongo import model as mongo_model
 
 
+mongo_db = None
 cassandra_session = None
 cassandra_user_id = cassandra_model.DEMO_USER_ID
+
+
+def get_mongo():
+    global mongo_db
+    if mongo_db is None:
+        mongo_db = get_mongo_database()
+        if mongo_db is not None:
+            mongo_model.init_mongo(mongo_db)
+    return mongo_db
+
+
+def run_mongo(opcion):
+    """Opciones 1 a 8 del menú (requerimientos 1 a 8 de MongoDB) y 'e' (explain)."""
+    db = get_mongo()
+    if db is None:
+        print("No hay conexión con MongoDB. ¿Está prendido el contenedor?\n")
+        return
+
+    if opcion == 1:
+        user_id = mongo_model.ask_user_id()
+        reservation_id = mongo_model.choose_reservation(db, user_id)
+        if reservation_id is not None:
+            mongo_model.get_itinerary(db, reservation_id)
+    elif opcion == 2:
+        origin = mongo_model.ask_city("Ciudad de origen", "Guadalajara")
+        destination = mongo_model.ask_city("Ciudad de destino", "Monterrey")
+        day = mongo_model.ask_date("Fecha de salida", "2026-12-15")
+        mongo_model.get_direct_flights(db, origin, destination, day)
+    elif opcion == 3:
+        city = mongo_model.ask_city("Ciudad", "Cancún")
+        mongo_model.get_hotels_by_rating(db, city)
+    elif opcion == 4:
+        city = mongo_model.ask_city("Ciudad", "Ciudad de México")
+        amenities = mongo_model.ask_amenities(mongo_model.REQ4_AMENITIES)
+        mongo_model.get_hotels_by_amenities(db, city, amenities)
+    elif opcion == 5:
+        user_id = mongo_model.ask_user_id()
+        mongo_model.get_active_reservations(db, user_id)
+    elif opcion == 6:
+        keyword = mongo_model.ask_text("Palabra clave", "playa")
+        mongo_model.search_destinations(db, keyword)
+    elif opcion == 7:
+        month_start = mongo_model.ask_month("2026-10")
+        mongo_model.get_monthly_revenue(db, month_start)
+    elif opcion == 8:
+        country = mongo_model.ask_text("País", "México")
+        mongo_model.get_top_hotels(db, country)
+    elif opcion == "e":
+        mongo_model.explain_queries(db)
 
 
 def get_cassandra():
@@ -58,6 +109,7 @@ def print_menu():
     print("6. Búsqueda de Destinos por Palabra Clave")
     print("7. Reporte de Ingresos Mensuales por Destino (Agregación)")
     print("8. Top 5 de Hoteles Más Populares con Promedio de Estancia (Agregación)")
+    print("e. Analizar consultas de MongoDB con explain()")
 
     print("\n--- Consultas Cassandra (Historial) ---")
     print("9. Ver las ultimas reservaciones de un usuario")
@@ -89,6 +141,10 @@ if __name__ == "__main__":
         if opcion == "0":
             print("Saliendo del sistema...")
             break
+        elif opcion in [str(n) for n in range(1, 9)]:
+            run_mongo(int(opcion))
+        elif opcion.lower() == "e":
+            run_mongo("e")
         elif opcion in [str(n) for n in range(9, 17)]:
             run_cassandra(int(opcion))
         elif opcion.lower() == "u":

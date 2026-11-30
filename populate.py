@@ -13,11 +13,15 @@
 # - TODAY: fecha de referencia del proyecto (2026-11-29).
 # Las tres bases usan estos mismos usuarios y destinos, para hacer las 24 consultas con un solo usuario.
 
-# 2. POBLADO DE MONGODB (Catálogos y Transacciones Activas)  -> pendiente (fase 2)
+# 2. POBLADO DE MONGODB (Catálogos y Transacciones Activas)  -> implementado en Mongo/model.py (bulk_insert)
+# - Conectar a MongoDB (connect.py), crear las 4 colecciones y los 7 índices (init_mongo)
+#   y vaciarlas (reset_data) para no duplicar datos.
 # - Colección 'destinations': 12 documentos a partir de DESTINATIONS (con palabras clave en la descripción).
-# - Colección 'hotels': ~100 hoteles en las 12 ciudades.
-# - Colección 'flights': ~300 vuelos variando rutas, fechas y escalas (usando airport_code).
-# - Colección 'reservations': ~500 reservaciones de los USERS, con customer_info, vuelos y hospedaje embebidos.
+# - Colección 'hotels': ~100 hoteles en las 12 ciudades, con nombre único.
+# - Colección 'flights': ~300 vuelos de ida y vuelta entre ciudades, con y sin escalas (jun-2026 a jun-2027).
+# - Colección 'reservations': 500 reservaciones de los USERS, con customer_info, vuelos y hospedaje embebidos.
+# - Los datos salen de random.Random y una instancia propia de Faker con semilla fija (iguales en cada corrida,
+#   salvo los ObjectId). El usuario demo y algunos escenarios tienen datos garantizados para las 8 consultas.
 
 # 3. POBLADO DE CASSANDRA (Registro Histórico)  -> implementado en Cassandra/model.py (bulk_insert)
 # - Conectar al cluster local de Cassandra (connect.py), crear el keyspace y las 6 tablas (init_cassandra)
@@ -36,13 +40,20 @@
 
 import sys
 
-from connect import get_cassandra_session
+from connect import get_cassandra_session, get_mongo_database
 from Cassandra import model as cassandra_model
+from Mongo import model as mongo_model
 
 
 def populate_mongo():
-    # Fase 2: conectar con get_mongo_database() y llenar destinations, hotels, flights y reservations
-    print("[MongoDB] Pendiente: el poblado de Mongo se implementa en la fase 2.")
+    db = get_mongo_database()
+    if db is None:
+        print("[MongoDB] No se pudo conectar. ¿Está prendido el contenedor?")
+        return
+    mongo_model.init_mongo(db) #Creo colecciones e indices
+    mongo_model.reset_data(db) #Vacio las colecciobnes
+    mongo_model.bulk_insert(db) #Genera e inserta los datos de prueba
+    print("[MongoDB] Poblada.")
 
 
 def populate_cassandra():
@@ -70,17 +81,18 @@ POPULATORS = {
 
 
 def main(args):
-    selected = [a.lower() for a in args] or list(POPULATORS)
-    unknown = [a for a in selected if a not in POPULATORS]
+    selected = [a.lower() for a in args] or list(POPULATORS) #Si no hay argumentos, se pueblan todas las bases
+    unknown = [a for a in selected if a not in POPULATORS] #Si hay argumentos desconocidos, los guardo para avisar al usuario
     if unknown:
         print(f"Base(s) no reconocida(s): {', '.join(unknown)}")
         print(f"Uso: python populate.py [{' | '.join(POPULATORS)}] ...")
         sys.exit(1)
 
-    for name, populate in POPULATORS.items():
+    for name, populate in POPULATORS.items(): # Recorro las bases en el orden de POPULATORS 
         if name not in selected:
             continue
         print(f"\n=== Poblando {name} ===")
+        # Si hay error al poblar una base, se sigue con las demás
         try:
             populate()
         except Exception as e:
