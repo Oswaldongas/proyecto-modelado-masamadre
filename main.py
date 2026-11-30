@@ -1,7 +1,8 @@
 from connect import get_cassandra_session
 from Cassandra import model as cassandra_model
 
-
+# Cassandra se conecta la primera vez que se usa una de sus opciones (9 y 10),
+# así el menú sigue funcionando aunque el contenedor de Cassandra esté apagado.
 cassandra_session = None
 cassandra_user_id = cassandra_model.DEMO_USER_ID
 
@@ -11,12 +12,12 @@ def get_cassandra():
     if cassandra_session is None:
         cassandra_session = get_cassandra_session()
         if cassandra_session is not None:
-            cassandra_model.init_cassandra(cassandra_session) 
+            cassandra_model.init_cassandra(cassandra_session)  # keyspace + tablas
     return cassandra_session
 
 
 def run_cassandra(opcion):
-    """Opciones 9 a 16 del menú (requerimientos 1 a 8 de Cassandra)."""
+    """Opciones 9 y 10 del menú (requerimientos 1 y 2 de Cassandra)."""
     session = get_cassandra()
     if session is None:
         print("No hay conexión con Cassandra. ¿Está prendido el contenedor?\n")
@@ -27,23 +28,6 @@ def run_cassandra(opcion):
     elif opcion == 10:
         start_date, end_date = cassandra_model.get_date_range(inicio_defecto="2026-01-01", fin_defecto="2026-06-30")
         cassandra_model.get_reservations_by_user_date_range(session, cassandra_user_id, start_date, end_date)
-    elif opcion == 11:
-        cassandra_model.get_searches_by_user(session, cassandra_user_id)
-    elif opcion == 12:
-        start_date, end_date = cassandra_model.get_date_range(inicio_defecto="2026-03-15", fin_defecto="2026-03-15")
-        cassandra_model.get_searches_by_user_day(session, cassandra_user_id, start_date, end_date)
-    elif opcion == 13:
-        city = input("Ciudad (vacío = Cancún): ").strip() or "Cancún"
-        month = input("Mes AAAA-MM (vacío = 2025-12): ").strip() or "2025-12"
-        cassandra_model.get_reservations_by_destination_month(session, city, month)
-    elif opcion == 14:
-        destination = input("Destino (vacío = Cancún): ").strip() or "Cancún"
-        cassandra_model.get_searches_by_destination(session, destination)
-    elif opcion == 15:
-        cassandra_model.get_completed_trips_by_user(session, cassandra_user_id)
-    elif opcion == 16:
-        start_date, end_date = cassandra_model.get_date_range(inicio_defecto="2026-01-01", fin_defecto="2026-12-31")
-        cassandra_model.get_cancellations_by_user(session, cassandra_user_id, start_date, end_date)
 
 
 def print_menu():
@@ -89,7 +73,7 @@ if __name__ == "__main__":
         if opcion == "0":
             print("Saliendo del sistema...")
             break
-        elif opcion in [str(n) for n in range(9, 17)]:
+        elif opcion in [str(n) for n in range(9, 11)]:
             run_cassandra(int(opcion))
         elif opcion.lower() == "u":
             cassandra_user_id = cassandra_model.set_user_id()

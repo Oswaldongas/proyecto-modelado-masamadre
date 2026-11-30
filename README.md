@@ -14,10 +14,10 @@ Es una plataforma para buscar, reservar y recibir recomendaciones de viajes, ya 
 
 ## Qué hay en el repositorio
 - **Cassandra, Mongo y Dgraph:** una carpeta por cada base de datos. En Cassandra el código está en model.py.
-- **Data:** datos base que comparten las tres bases (ver abajo).
+- **Data:** datos base que comparten las bases.
 - **connect.py:** conecta con las tres bases de datos.
 - **populate.py:** crea los datos de prueba con Faker y los guarda en las bases de datos.
-- **main.py:** menú con las 24 consultas del proyecto.
+- **main.py:** menú con las consultas del proyecto.
 - **requirements.txt:** lista de librerías que hay que instalar.
 
 ## Cómo correrlo
@@ -34,16 +34,7 @@ python populate.py mongo              # solo MongoDB
 python populate.py cassandra dgraph   # solo esas dos
 ```
 
-Si una base no tiene conexión, avisa y sigue con las demás. Cassandra se vacía antes de llenarse, así que se puede correr varias veces sin duplicar datos.
-
-## Datos compartidos (Data/base_data.py)
-Para hacer las 24 consultas con un mismo usuario, las tres bases usan los mismos usuarios y destinos. Están en `Data/base_data.py`:
-
-- **USERS:** 60 usuarios con `user_id` (UUID), nombre, email y categoría de presupuesto (`mochilero`, `intermedio` o `lujo`). Los `user_id` son fijos (`a1b2c3d4-0000-4000-8000-000000000001` a `...000000000060`). El primero es el usuario demo (`DEMO_USER_ID`), y los primeros 5 tienen nombres escritos a mano para usarlos en el video.
-- **DESTINATIONS:** las 12 ciudades con id (`DEST-CUN`, `DEST-GDL`, ...), categoría, coordenadas, etiquetas, aeropuerto, título, descripción y precio base. Cancún, Playa del Carmen y Tulum son de playa y están a menos de 100 km entre vecinos; Querétaro y San Miguel de Allende son culturales y están a unos 52 km.
-- **CITY_NAMES** y **TODAY** (2026-11-29): los nombres de las ciudades y la fecha de referencia.
-
-Los datos salen iguales en cada ejecución. Los nombres de los usuarios 6 a 60 los genera Faker con su propia semilla, por eso la versión de Faker está fija en `requirements.txt`. Cada base genera aparte los datos que solo usa ella, como los hoteles en Mongo o el historial en Cassandra.
+Si una base no tiene conexión, avisa y sigue con las demás.
 
 ## Cassandra
 Para prender Cassandra con Docker:
@@ -52,13 +43,6 @@ Para prender Cassandra con Docker:
 docker run -d --name cassandra -p 9042:9042 cassandra:latest
 ```
 
-Cassandra guarda cada dato en varias tablas, una por cada consulta que necesitamos. Así cada consulta lee una sola tabla y es rápida. Las tablas son:
+Por ahora Cassandra tiene lista la tabla reservations_by_user y 2 consultas: las últimas reservaciones de un usuario (opción 9) y las reservaciones por rango de fechas (opción 10). Los datos de prueba los genera Faker y siempre salen iguales. Con la opción u del menú se puede cambiar de usuario.
 
-- **reservations_by_user:** reservaciones de cada usuario.
-- **searches_by_user:** búsquedas de cada usuario.
-- **reservations_by_destination:** reservaciones por destino y mes.
-- **searches_by_destination:** búsquedas hacia cada destino.
-- **completed_trips_by_user:** viajes ya terminados de cada usuario.
-- **cancellations_by_user:** reservaciones canceladas de cada usuario.
-
-Las reservaciones y búsquedas las genera Faker para los 60 usuarios compartidos. Siempre salen los mismos datos, así que las pruebas se pueden repetir. Hay un usuario de ejemplo con datos para las 8 consultas, y el menú lo usa por defecto. Con la opción u del menú se puede cambiar de usuario.
+Falta hacer las otras 5 tablas y las otras 6 consultas de Cassandra.

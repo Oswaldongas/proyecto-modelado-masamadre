@@ -19,15 +19,11 @@
 # - Colección 'flights': ~300 vuelos variando rutas, fechas y escalas (usando airport_code).
 # - Colección 'reservations': ~500 reservaciones de los USERS, con customer_info, vuelos y hospedaje embebidos.
 
-# 3. POBLADO DE CASSANDRA (Registro Histórico)  -> implementado en Cassandra/model.py (bulk_insert)
-# - Conectar al cluster local de Cassandra (connect.py), crear el keyspace y las 6 tablas (init_cassandra)
-#   y vaciarlas (reset_data) para no mezclar datos de corridas anteriores.
-# - Generar con Faker (semilla fija) ~1,300 reservaciones (jun-2025 a oct-2026) y ~2,900 búsquedas
-#   de los 60 usuarios compartidos. El usuario demo tiene datos garantizados para las 8 consultas.
-# - Cada reservación se inserta en reservations_by_user y reservations_by_destination;
-#   si está Completada también en completed_trips_by_user y si está Cancelada en cancellations_by_user.
-# - Cada búsqueda se inserta en searches_by_user y searches_by_destination.
-# - Las inserciones usan sentencias preparadas y batches de 10 filas.
+# 3. POBLADO DE CASSANDRA (Registro Histórico)  -> en proceso, implementado en Cassandra/model.py
+# - Conectar al cluster local de Cassandra (connect.py), crear el keyspace y la tabla reservations_by_user
+#   (init_cassandra) y vaciarla (reset_data) para no mezclar datos de corridas anteriores.
+# - Generar con Faker (semilla fija) reservaciones para unos 23 usuarios (bulk_insert).
+# - Pendiente: las otras 5 tablas (búsquedas, destino y mes, viajes completados y cancelaciones).
 
 # 4. POBLADO DE DGRAPH (Motor de Recomendaciones)  -> pendiente (fase 2)
 # - Nodos Usuario a partir de USERS (user_id como texto y budget_category).
