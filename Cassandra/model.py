@@ -30,6 +30,34 @@ CREATE_RESERVATIONS_BY_USER_TABLE = """
     ) WITH CLUSTERING ORDER BY (reservation_date DESC, reservation_id ASC)
 """
 
+# Req 3 y 4: searches_by_user
+CREATE_SEARCHES_BY_USER_TABLE = """
+    CREATE TABLE IF NOT EXISTS searches_by_user (
+        user_id UUID,
+        search_timestamp TIMESTAMP,
+        search_id UUID,
+        search_type TEXT,
+        origin TEXT,
+        destination TEXT,
+        travel_date TIMESTAMP,
+        filters_used TEXT,
+        PRIMARY KEY ((user_id), search_timestamp, search_id)
+    ) WITH CLUSTERING ORDER BY (search_timestamp DESC, search_id ASC)
+"""
+
+# Req 5: reservations_by_destination
+CREATE_RESERVATIONS_BY_DESTINATION_TABLE = """
+    CREATE TABLE IF NOT EXISTS reservations_by_destination (
+        destination_city TEXT,
+        month TEXT,
+        reservation_date TIMESTAMP,
+        reservation_id UUID,
+        user_id UUID,
+        total_amount FLOAT,
+        PRIMARY KEY ((destination_city, month), reservation_date, reservation_id)
+    ) WITH CLUSTERING ORDER BY (reservation_date ASC, reservation_id ASC)
+"""
+
 # Query statements
 # Req 1: las 20 reservaciones más recientes de un usuario
 SELECT_RESERVATIONS_BY_USER = """
@@ -49,11 +77,40 @@ SELECT_RESERVATIONS_BY_USER_DATE_RANGE = """
     ORDER BY reservation_date ASC, reservation_id DESC
 """
 
+# Req 3: las últimas 30 búsquedas de un usuario
+SELECT_SEARCHES_BY_USER = """
+    SELECT user_id, search_timestamp, search_type, origin, destination, travel_date
+    FROM searches_by_user
+    WHERE user_id = ?
+    LIMIT 30
+"""
+
+# Req 4: búsquedas de un usuario en un día (máximo 100)
+SELECT_SEARCHES_BY_USER_DAY = """
+    SELECT user_id, search_timestamp, search_type, destination, filters_used
+    FROM searches_by_user
+    WHERE user_id = ?
+      AND search_timestamp >= ?
+      AND search_timestamp < ?
+    LIMIT 100
+"""
+
+# Req 5: reservaciones hacia un destino en un mes (máximo 100)
+SELECT_RESERVATIONS_BY_DESTINATION_MONTH = """
+    SELECT destination_city, month, reservation_date, reservation_id, user_id, total_amount
+    FROM reservations_by_destination
+    WHERE destination_city = ?
+      AND month = ?
+    LIMIT 100
+"""
+
 # Sample data
 USERS = [
-    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000001"), "Usuario demo"),
+    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000001"), "Usuario demo (datos para los 8 requerimientos)"),
     (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000002"), "Usuario 2"),
     (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000003"), "Usuario 3"),
+    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000004"), "Usuario 4"),
+    (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000005"), "Usuario 5"),
 ]
 DEMO_USER_ID = USERS[0][0]
 
@@ -61,28 +118,55 @@ CITIES = [
     'Cancún', 'Ciudad de México', 'Guadalajara', 'Monterrey', 'Puerto Vallarta', 'Los Cabos',
     'Mérida', 'Oaxaca', 'Tulum', 'Playa del Carmen', 'San Miguel de Allende', 'Querétaro'
 ]
+ORIGINS = ['Guadalajara', 'Ciudad de México', 'Monterrey', 'Tijuana', 'Puebla']
+SEARCH_TYPES = ['vuelo', 'hotel']
 RESERVATION_STATUSES = ['Confirmado', 'Completado', 'Cancelado']
+FLIGHT_FILTERS = ['{"escalas": 0}', '{"precio_max": 5000}', '{"aerolinea": "Volaris"}', '{"clase": "turista"}']
+HOTEL_FILTERS = ['{"rating_min": 4}', '{"amenidades": ["Wi-Fi gratuito"]}', '{"precio_max": 2500}', '{"desayuno": true}']
 
 fake = Faker("es_MX")
 Faker.seed(2026)
 
+# Fecha de hoy para los datos de prueba
+TODAY = datetime.datetime(2026, 11, 29)
 DATA_START = datetime.datetime(2025, 6, 1)
 RESERVATIONS_END = datetime.datetime(2026, 10, 31)
 
 
 # Get date range from user input
-def get_date_range(inicio_defecto=None, fin_defecto=None):
+def get_date_range(permitir_vacio=False, inicio_defecto=None, fin_defecto=None):
     """
     Pide fecha de inicio y de fin (AAAA-MM-DD). Si se deja vacío usa los valores
-    por defecto que se manden. La fecha de fin incluye todo ese día.
+    por defecto que se manden, o los últimos 30 días. La fecha de fin incluye todo ese día.
     """
+    if permitir_vacio:
+        print("Deja inicio y fin vacíos para NO filtrar por fecha.")
+
     while True:
-        inicio_txt = input(f"Fecha de inicio AAAA-MM-DD (vacío = {inicio_defecto}): ").strip() or inicio_defecto
-        fin_txt = input(f"Fecha de fin AAAA-MM-DD (vacío = {fin_defecto}): ").strip() or fin_defecto
+        etiqueta_inicio = inicio_defecto or "30 días antes del fin"
+        etiqueta_fin = fin_defecto or "hoy"
+        inicio_txt = input(f"Fecha de inicio AAAA-MM-DD (vacío = {etiqueta_inicio}): ").strip()
+        fin_txt = input(f"Fecha de fin AAAA-MM-DD (vacío = {etiqueta_fin}): ").strip()
+
+        # Sin fechas: solo cuando se permite
+        if permitir_vacio and not inicio_txt and not fin_txt:
+            return None, None
+
+        inicio_txt = inicio_txt or inicio_defecto or ""
+        fin_txt = fin_txt or fin_defecto or ""
 
         try:
-            inicio = datetime.datetime.strptime(inicio_txt, "%Y-%m-%d")
-            fin = datetime.datetime.strptime(fin_txt, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+            if fin_txt:
+                fin = datetime.datetime.strptime(fin_txt, "%Y-%m-%d")
+                # Llegamos hasta el último segundo de ese día
+                fin = fin.replace(hour=23, minute=59, second=59)
+            else:
+                fin = datetime.datetime.now()
+
+            if inicio_txt:
+                inicio = datetime.datetime.strptime(inicio_txt, "%Y-%m-%d")
+            else:
+                inicio = fin - datetime.timedelta(days=30)
         except ValueError:
             print("Fecha no válida. Usa el formato AAAA-MM-DD, por ejemplo 2026-03-15.")
             continue
@@ -108,9 +192,12 @@ def set_user_id():
         if not text:
             return DEMO_USER_ID
         try:
-            return uuid.UUID(text)
+            user_id = uuid.UUID(text)
         except ValueError:
             print("user_id no válido, debe ser un UUID.")
+            continue
+        log.info(f"User id set to {user_id}")
+        return user_id
 
 
 def execute_batch(session, stmt, data):
@@ -122,34 +209,129 @@ def execute_batch(session, stmt, data):
         session.execute(batch)
 
 
+# ---------------------------------------------------------------------------
 # Generación de datos con Faker
-def new_reservation(user_id, start_date, end_date):
-    reservation_date = fake.date_time_between(start_date=start_date, end_date=end_date).replace(microsecond=0)
-    return (
-        user_id,
-        reservation_date,
-        fake.uuid4(cast_to=None),
-        fake.random_element(CITIES),
-        fake.random_int(150000, 4500000) / 100,
-        fake.random_element(RESERVATION_STATUSES),
-    )
+# ---------------------------------------------------------------------------
+def new_uuid():
+    return fake.uuid4(cast_to=None)
+
+
+def random_date(start_date, end_date):
+    """Generate a random datetime between start_date and end_date"""
+    return fake.date_time_between(start_date=start_date, end_date=end_date).replace(microsecond=0)
+
+
+def random_amount():
+    return fake.random_int(150000, 4500000) / 100  # de 1,500.00 a 45,000.00
+
+
+def month_of(date):
+    return date.strftime("%Y-%m")
+
+
+def new_reservation(user_id, start_date, end_date, city=None, status=None):
+    reservation_date = random_date(start_date, end_date)
+    trip_start = reservation_date + datetime.timedelta(days=fake.random_int(10, 60))
+    trip_end = trip_start + datetime.timedelta(days=fake.random_int(2, 10))
+
+    if status is None:
+        if trip_end < TODAY:
+            status = 'Completado' if fake.random_int(1, 100) <= 75 else 'Cancelado'
+        else:
+            status = 'Cancelado' if fake.random_int(1, 100) <= 20 else 'Confirmado'
+
+    return {
+        "user_id": user_id,
+        "reservation_id": new_uuid(),
+        "reservation_date": reservation_date,
+        "destination_city": city or fake.random_element(CITIES),
+        "total_amount": random_amount(),
+        "status": status,
+    }
+
+
+def new_search(user_id, start_date, end_date, moment=None):
+    moment = moment or random_date(start_date, end_date)
+    search_type = fake.random_element(SEARCH_TYPES)
+    destination = fake.random_element(CITIES)
+    if search_type == 'vuelo':
+        origin = fake.random_element([o for o in ORIGINS if o != destination])
+        filters = fake.random_element(FLIGHT_FILTERS)
+    else:
+        origin = 'N/A'
+        filters = fake.random_element(HOTEL_FILTERS)
+
+    return {
+        "user_id": user_id,
+        "search_id": new_uuid(),
+        "search_timestamp": moment,
+        "search_type": search_type,
+        "origin": origin,
+        "destination": destination,
+        "travel_date": moment + datetime.timedelta(days=fake.random_int(7, 120)),
+        "filters_used": filters,
+    }
 
 
 def bulk_insert(session):
-    stmt = session.prepare("INSERT INTO reservations_by_user (user_id, reservation_date, reservation_id, destination_city, total_amount, status) VALUES (?, ?, ?, ?, ?, ?)")
+    # Prepare statements
+    res_user_stmt = session.prepare("INSERT INTO reservations_by_user (user_id, reservation_date, reservation_id, destination_city, total_amount, status) VALUES (?, ?, ?, ?, ?, ?)")
+    res_dest_stmt = session.prepare("INSERT INTO reservations_by_destination (destination_city, month, reservation_date, reservation_id, user_id, total_amount) VALUES (?, ?, ?, ?, ?, ?)")
+    search_user_stmt = session.prepare("INSERT INTO searches_by_user (user_id, search_timestamp, search_id, search_type, origin, destination, travel_date, filters_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
 
-    users = [u for u, _ in USERS] + [fake.uuid4(cast_to=None) for _ in range(20)]
-    data = []
+    random_users = 55
+    users = [u for u, _ in USERS] + [new_uuid() for _ in range(random_users)]
+
+    reservations = []
+    searches = []
+
     for user_id in users:
         for _ in range(fake.random_int(8, 30)):
-            data.append(new_reservation(user_id, DATA_START, RESERVATIONS_END))
+            reservations.append(new_reservation(user_id, DATA_START, RESERVATIONS_END))
+        for _ in range(fake.random_int(20, 80)):
+            searches.append(new_search(user_id, DATA_START, TODAY))
 
-    # El usuario demo siempre tiene reservaciones de enero a junio de 2026
+    # Reservaciones a Cancún en diciembre de 2025 para el Req 5
+    for _ in range(130):
+        reservations.append(new_reservation(
+            fake.random_element(users), datetime.datetime(2025, 12, 1),
+            datetime.datetime(2025, 12, 31, 23, 59, 59), city='Cancún'))
+
+    # Datos fijos para que el usuario demo tenga resultados en las consultas
     for _ in range(8):
-        data.append(new_reservation(DEMO_USER_ID, datetime.datetime(2026, 1, 1), datetime.datetime(2026, 6, 30)))
+        reservations.append(new_reservation(
+            DEMO_USER_ID, datetime.datetime(2026, 1, 1), datetime.datetime(2026, 6, 30)))
+    minutes = set()
+    while len(minutes) < 8:
+        minutes.add(fake.random_int(0, 1439))
+    for m in sorted(minutes):
+        searches.append(new_search(
+            DEMO_USER_ID, DATA_START, TODAY,
+            moment=datetime.datetime(2026, 3, 15) + datetime.timedelta(minutes=m)))
 
-    execute_batch(session, stmt, data)
-    print(f"Filas insertadas en reservations_by_user: {len(data)}")
+    # Cada dato se guarda en todas las tablas que lo consultan
+    res_user_data = []
+    res_dest_data = []
+    for r in reservations:
+        res_user_data.append((r["user_id"], r["reservation_date"], r["reservation_id"],
+                              r["destination_city"], r["total_amount"], r["status"]))
+        res_dest_data.append((r["destination_city"], month_of(r["reservation_date"]), r["reservation_date"],
+                              r["reservation_id"], r["user_id"], r["total_amount"]))
+
+    search_user_data = []
+    for s in searches:
+        search_user_data.append((s["user_id"], s["search_timestamp"], s["search_id"], s["search_type"],
+                                 s["origin"], s["destination"], s["travel_date"], s["filters_used"]))
+
+    # Execute batch inserts
+    execute_batch(session, res_user_stmt, res_user_data)
+    execute_batch(session, res_dest_stmt, res_dest_data)
+    execute_batch(session, search_user_stmt, search_user_data)
+
+    print("Filas insertadas por tabla:")
+    print(f"  reservations_by_user          {len(res_user_data)}")
+    print(f"  reservations_by_destination   {len(res_dest_data)}")
+    print(f"  searches_by_user              {len(search_user_data)}")
 
 
 def create_keyspace(session, keyspace, replication_factor):
@@ -160,6 +342,8 @@ def create_keyspace(session, keyspace, replication_factor):
 def create_schema(session):
     log.info("Creating viajes schema")
     session.execute(CREATE_RESERVATIONS_BY_USER_TABLE)
+    session.execute(CREATE_SEARCHES_BY_USER_TABLE)
+    session.execute(CREATE_RESERVATIONS_BY_DESTINATION_TABLE)
 
 
 def init_cassandra(session, keyspace=KEYSPACE, replication_factor=REPLICATION_FACTOR):
@@ -169,11 +353,14 @@ def init_cassandra(session, keyspace=KEYSPACE, replication_factor=REPLICATION_FA
 
 
 def reset_data(session):
-    session.execute("TRUNCATE reservations_by_user")
-    print("Tabla vaciada.")
+    for table in ("reservations_by_user", "searches_by_user", "reservations_by_destination"):
+        session.execute(f"TRUNCATE {table}")
+    print("Tablas vaciadas.")
 
 
+# ---------------------------------------------------------------------------
 # Impresión de resultados
+# ---------------------------------------------------------------------------
 def format_value(value):
     if isinstance(value, datetime.datetime):
         return value.strftime("%Y-%m-%d %H:%M")
@@ -182,6 +369,7 @@ def format_value(value):
     return str(value)
 
 
+# Función de ayuda: imprime las filas de cualquier consulta
 def print_rows(rows, titulo, fields, vacio):
     print(f"\n=== {titulo} ===")
     total = 0
@@ -218,3 +406,44 @@ def get_reservations_by_user_date_range(session, user_id, start_date, end_date):
                [("Reservación", "reservation_id"), ("Usuario", "user_id"), ("Fecha", "reservation_date"),
                 ("Destino", "destination_city"), ("Status", "status")],
                "No se encontraron reservaciones en ese rango.")
+
+
+# Req 3: Get the last 30 searches of a user
+def get_searches_by_user(session, user_id):
+    log.info(f"Retrieving latest searches for user: {user_id}")
+    stmt = session.prepare(SELECT_SEARCHES_BY_USER)
+    rows = session.execute(stmt, [user_id])
+    print_rows(rows, f"Últimas 30 búsquedas del usuario: {user_id}",
+               [("Búsqueda", "search_timestamp"), ("Usuario", "user_id"), ("Tipo", "search_type"),
+                ("Origen", "origin"), ("Destino", "destination"), ("Fecha de viaje", "travel_date")],
+               "No se encontraron búsquedas para este usuario.")
+
+
+# Req 4: Get the searches of a user in a day (se manda el día como rango inicio-fin)
+def get_searches_by_user_day(session, user_id, start_date, end_date):
+    log.info(f"Retrieving searches for user {user_id} from {start_date} to {end_date}")
+    stmt = session.prepare(SELECT_SEARCHES_BY_USER_DAY)
+    rows = session.execute(stmt, [user_id, start_date, next_day(end_date)])
+    print_rows(rows, f"Búsquedas del usuario: {user_id} (del {start_date:%Y-%m-%d} al {end_date:%Y-%m-%d})",
+               [("Búsqueda", "search_timestamp"), ("Usuario", "user_id"), ("Tipo", "search_type"),
+                ("Destino", "destination"), ("Filtros", "filters_used")],
+               "No se encontraron búsquedas en ese día.")
+
+
+# Req 5: Get reservations to a destination in a month
+def get_reservations_by_destination_month(session, city, month):
+    log.info(f"Retrieving reservations to {city} in {month}")
+    stmt = session.prepare(SELECT_RESERVATIONS_BY_DESTINATION_MONTH)
+    rows = session.execute(stmt, [city, month])
+    print_rows(rows, f"Reservaciones hacia {city} en {month}",
+               [("Reservación", "reservation_id"), ("Destino", "destination_city"), ("Mes", "month"),
+                ("Fecha", "reservation_date"), ("Usuario", "user_id"), ("Monto", "total_amount")],
+               "No se encontraron reservaciones para ese destino y mes.")
+
+
+
+
+
+
+
+
