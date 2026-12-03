@@ -45,20 +45,21 @@ docker run -d --name cassandra -p 9042:9042 cassandra:latest
 
 Cassandra guarda cada dato en varias tablas, una por cada consulta que necesitamos. Así cada consulta lee una sola tabla y es rápida. Por ahora están hechas estas tablas:
 
-<<<<<<< HEAD
 Falta hacer las otras 5 tablas y las otras 6 consultas de Cassandra.
 
 ## Mongo
 
 ## DGraph
+Para prender Dgraph con Docker:
+docker run -d --name dgraph -p 8080:8080 -p 9080:9080 dgraph/standalone:latest
 
+Dgraph guarda la información en forma de grafo mediante nodos (`Usuario`, `Destino`, `Publicacion`, `Interes`) conectados por relaciones con propiedades (*facets*). Así las recomendaciones y rutas se resuelven recorriendo conexiones directamente sin hacer cruces pesados. Por ahora está hecho el esquema completo, el poblado de datos (`python populate.py dgraph`) y las primeras 5 consultas (opciones 17 a 21):
 
-=======
-- **reservations_by_user:** reservaciones de cada usuario.
-- **searches_by_user:** búsquedas de cada usuario.
-- **reservations_by_destination:** reservaciones por destino y mes.
+* Recomendaciones de viajes por intereses en común
+* Identificación de influenciadores en la red extendida
+* Conexiones de rutas y escalas populares
+* Sugerencias de amigos y compañeros de viaje en común
+* Destinos cercanos recomendados por categoría de entorno
 
-Con ellas funcionan las consultas 1 a 5 de Cassandra (opciones 9 a 13 del menú). Los datos de prueba los genera Faker y siempre salen iguales. Con la opción u del menú se puede cambiar de usuario.
+Falta hacer las últimas 3 consultas de Dgraph (camino más corto entre dos viajeros, destinos en tendencia por círculo social y comunidades por estilo y presupuesto).
 
-Falta hacer las tablas searches_by_destination, completed_trips_by_user y cancellations_by_user, con sus consultas 6, 7 y 8.
->>>>>>> be2280164baf6a46d8dfc34fd345471c94389965
