@@ -1,4 +1,4 @@
-4from connect import get_cassandra_session, get_mongo_database, get_dgraph_client
+from connect import get_cassandra_session, get_mongo_database, get_dgraph_client
 from Cassandra import model as cassandra_model
 from Mongo import model as mongo_model
 from Dgraph import model_dgraph as dgraph_model
