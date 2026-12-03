@@ -70,13 +70,23 @@ Para prender Cassandra con Docker:
 docker run -d --name cassandra -p 9042:9042 cassandra:latest
 ```
 
-Cassandra guarda cada dato en varias tablas, una por cada consulta que necesitamos. Así cada consulta lee una sola tabla y es rápida. Las tablas son:
+Cassandra guarda cada dato en varias tablas, una por cada consulta que necesitamos. Así cada consulta lee una sola tabla y es rápida. Por ahora están hechas estas tablas:
 
-- **reservations_by_user:** reservaciones de cada usuario.
-- **searches_by_user:** búsquedas de cada usuario.
-- **reservations_by_destination:** reservaciones por destino y mes.
-- **searches_by_destination:** búsquedas hacia cada destino.
-- **completed_trips_by_user:** viajes ya terminados de cada usuario.
-- **cancellations_by_user:** reservaciones canceladas de cada usuario.
+Falta hacer las otras 5 tablas y las otras 6 consultas de Cassandra.
 
-Las reservaciones y búsquedas las genera Faker para los 60 usuarios compartidos. Siempre salen los mismos datos, así que las pruebas se pueden repetir. Hay un usuario de ejemplo con datos para las 8 consultas, y el menú lo usa por defecto. Con la opción u del menú se puede cambiar de usuario.
+## Mongo
+
+## DGraph
+Para prender Dgraph con Docker:
+docker run -d --name dgraph -p 8080:8080 -p 9080:9080 dgraph/standalone:latest
+
+Dgraph guarda la información en forma de grafo mediante nodos (`Usuario`, `Destino`, `Publicacion`, `Interes`) conectados por relaciones con propiedades (*facets*). Así las recomendaciones y rutas se resuelven recorriendo conexiones directamente sin hacer cruces pesados. Por ahora está hecho el esquema completo, el poblado de datos (`python populate.py dgraph`) y las primeras 5 consultas (opciones 17 a 21):
+
+* Recomendaciones de viajes por intereses en común
+* Identificación de influenciadores en la red extendida
+* Conexiones de rutas y escalas populares
+* Sugerencias de amigos y compañeros de viaje en común
+* Destinos cercanos recomendados por categoría de entorno
+
+Falta hacer las últimas 3 consultas de Dgraph (camino más corto entre dos viajeros, destinos en tendencia por círculo social y comunidades por estilo y presupuesto).
+

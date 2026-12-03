@@ -23,15 +23,13 @@
 # - Los datos salen de random.Random y una instancia propia de Faker con semilla fija (iguales en cada corrida,
 #   salvo los ObjectId). El usuario demo y algunos escenarios tienen datos garantizados para las 8 consultas.
 
-# 3. POBLADO DE CASSANDRA (Registro Histórico)  -> implementado en Cassandra/model.py (bulk_insert)
-# - Conectar al cluster local de Cassandra (connect.py), crear el keyspace y las 6 tablas (init_cassandra)
-#   y vaciarlas (reset_data) para no mezclar datos de corridas anteriores.
-# - Generar con Faker (semilla fija) ~1,300 reservaciones (jun-2025 a oct-2026) y ~2,900 búsquedas
-#   de los 60 usuarios compartidos. El usuario demo tiene datos garantizados para las 8 consultas.
+# 3. POBLADO DE CASSANDRA (Registro Histórico)  -> en proceso, implementado en Cassandra/model.py
+# - Conectar al cluster local de Cassandra (connect.py), crear el keyspace y 3 tablas: reservations_by_user,
+#   searches_by_user y reservations_by_destination (init_cassandra), y vaciarlas (reset_data).
+# - Generar con Faker (semilla fija) reservaciones y búsquedas de unos 60 usuarios (bulk_insert).
 # - Cada reservación se inserta en reservations_by_user y reservations_by_destination;
-#   si está Completada también en completed_trips_by_user y si está Cancelada en cancellations_by_user.
-# - Cada búsqueda se inserta en searches_by_user y searches_by_destination.
-# - Las inserciones usan sentencias preparadas y batches de 10 filas.
+#   cada búsqueda en searches_by_user. Se usan sentencias preparadas y batches de 10 filas.
+# - Pendiente: searches_by_destination, completed_trips_by_user y cancellations_by_user.
 
 # 4. POBLADO DE DGRAPH (Motor de Recomendaciones)  -> pendiente (fase 2)
 # - Nodos Usuario a partir de USERS (user_id como texto y budget_category).
@@ -40,9 +38,10 @@
 
 import sys
 
-from connect import get_cassandra_session, get_mongo_database
+from connect import get_cassandra_session, get_mongo_database, get_dgraph_client
 from Cassandra import model as cassandra_model
 from Mongo import model as mongo_model
+from Dgraph import model_dgraph as dgraph_model
 
 
 def populate_mongo():
@@ -69,7 +68,14 @@ def populate_cassandra():
 
 def populate_dgraph():
     # Fase 2: conectar con get_dgraph_client(), crear el esquema y los nodos Usuario, Destino e Interés
-    print("[Dgraph] Pendiente: el poblado de Dgraph se implementa en la fase 2.")
+    client = get_dgraph_client()
+    if client is None:
+        print("[Dgraph] No se pudo conectar. ¿Está prendido el contenedor?")
+        return
+    dgraph_model.init_dgraph(client)
+    dgraph_model.reset_data(client)
+    dgraph_model.bulk_insert(client)
+    print("[Dgraph] Poblada.")
 
 
 # Siempre se pueblan en este orden, sin importar el orden de los argumentos
