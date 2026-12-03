@@ -46,3 +46,9 @@ docker run -d --name cassandra -p 9042:9042 cassandra:latest
 Por ahora Cassandra tiene lista la tabla reservations_by_user y 2 consultas: las últimas reservaciones de un usuario (opción 9) y las reservaciones por rango de fechas (opción 10). Los datos de prueba los genera Faker y siempre salen iguales. Con la opción u del menú se puede cambiar de usuario.
 
 Falta hacer las otras 5 tablas y las otras 6 consultas de Cassandra.
+
+## Mongo
+
+## DGraph
+
+

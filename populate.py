@@ -34,7 +34,8 @@ import sys
 
 from connect import get_cassandra_session
 from Cassandra import model as cassandra_model
-
+from connect import get_cassandra_session, get_dgraph_client
+from Dgraph import model_dgraph as dgraph_model
 
 def populate_mongo():
     # Fase 2: conectar con get_mongo_database() y llenar destinations, hotels, flights y reservations
@@ -54,7 +55,14 @@ def populate_cassandra():
 
 def populate_dgraph():
     # Fase 2: conectar con get_dgraph_client(), crear el esquema y los nodos Usuario, Destino e Interés
-    print("[Dgraph] Pendiente: el poblado de Dgraph se implementa en la fase 2.")
+    client = get_dgraph_client()
+    if client is None:
+        print("[Dgraph] No se pudo conectar. ¿Está prendido el contenedor?")
+        return
+    dgraph_model.init_dgraph(client)
+    dgraph_model.reset_data(client)
+    dgraph_model.bulk_insert(client)
+    print("[Dgraph] Poblada.")
 
 
 # Siempre se pueblan en este orden, sin importar el orden de los argumentos
