@@ -17,7 +17,7 @@ Es una plataforma para buscar, reservar y recibir recomendaciones de viajes, ya 
 - **Data:** datos base que comparten las bases.
 - **connect.py:** conecta con las tres bases de datos.
 - **populate.py:** crea los datos de prueba con Faker y los guarda en las bases de datos.
-- **main.py:** menú con las consultas del proyecto.
+- **main.py:** menú con las 24 consultas del proyecto.
 - **requirements.txt:** lista de librerías que hay que instalar.
 
 ## Cómo correrlo
@@ -34,7 +34,7 @@ python populate.py mongo              # solo MongoDB
 python populate.py cassandra dgraph   # solo esas dos
 ```
 
-Si una base no tiene conexión, avisa y sigue con las demás.
+Si una base no tiene conexión, avisa y sigue con las demás. Cassandra se vacía antes de llenarse, así que se puede correr varias veces sin duplicar datos.
 
 ## Cassandra
 Para prender Cassandra con Docker:
@@ -43,8 +43,9 @@ Para prender Cassandra con Docker:
 docker run -d --name cassandra -p 9042:9042 cassandra:latest
 ```
 
-Por ahora Cassandra tiene lista la tabla reservations_by_user y 2 consultas: las últimas reservaciones de un usuario (opción 9) y las reservaciones por rango de fechas (opción 10). Los datos de prueba los genera Faker y siempre salen iguales. Con la opción u del menú se puede cambiar de usuario.
+Cassandra guarda cada dato en varias tablas, una por cada consulta que necesitamos. Así cada consulta lee una sola tabla y es rápida. Por ahora están hechas estas tablas:
 
+<<<<<<< HEAD
 Falta hacer las otras 5 tablas y las otras 6 consultas de Cassandra.
 
 ## Mongo
@@ -52,3 +53,12 @@ Falta hacer las otras 5 tablas y las otras 6 consultas de Cassandra.
 ## DGraph
 
 
+=======
+- **reservations_by_user:** reservaciones de cada usuario.
+- **searches_by_user:** búsquedas de cada usuario.
+- **reservations_by_destination:** reservaciones por destino y mes.
+
+Con ellas funcionan las consultas 1 a 5 de Cassandra (opciones 9 a 13 del menú). Los datos de prueba los genera Faker y siempre salen iguales. Con la opción u del menú se puede cambiar de usuario.
+
+Falta hacer las tablas searches_by_destination, completed_trips_by_user y cancellations_by_user, con sus consultas 6, 7 y 8.
+>>>>>>> be2280164baf6a46d8dfc34fd345471c94389965
