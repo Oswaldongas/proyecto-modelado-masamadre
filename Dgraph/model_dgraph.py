@@ -207,8 +207,8 @@ QUERY_REQ3 = """
 # Req 4: Sugerencias de compañeros (no amigos directos, mismo destino/mes o >= 2 amigos en común)
 QUERY_REQ4 = """
     query req4($user_id: string) {
-      # Obtiene contactos directos y destinos visitados (con la faceta month) del usuario
-      me(func: eq(user_id, $user_id)) {
+      # Guarda el nodo en la variable "me" y también lo devuelve en el resultado
+      me as me(func: eq(user_id, $user_id)) {
         uid
         f1 as SIGUE_A
         f2 as VIAJO_CON
@@ -319,17 +319,14 @@ QUERY_REQ7 = """
     }
     """
 
-# Req 8: Comunidades con mismo presupuesto y >= 3 destinos en común con el mismo estilo
 QUERY_REQ8 = """
     query req8($user_id: string) {
-      # Obtiene el presupuesto del usuario y guarda sus destinos visitados
-      me(func: eq(user_id, $user_id)) {
+      me as me(func: eq(user_id, $user_id)) {
         uid
         budget_category
         my_dests as VISITO
       }
 
-      # Recorre todos los demás usuarios y trae solo los destinos en común con sus tags
       users(func: type(Usuario)) @filter(NOT uid(me)) {
         user_id
         name
@@ -477,7 +474,7 @@ def bulk_insert(client):
 
         nodes.append(dest_node)
 
-    # 3. Nodos Usuario + relaciones
+    # Nodos Usuario + relaciones
     user_ids = [str(u["user_id"]) for u in USERS]
     user_blank = {uid: f"_:user_{i}" for i, uid in enumerate(user_ids, start=1)}
     dest_ids = [d["destination_id"] for d in DESTINATIONS]
@@ -914,12 +911,17 @@ def get_shortest_connection(client, from_id, to_id):
 
     rows = []
     # Recorre la cadena enlazada nodo por nodo hasta llegar al destino final
-    while paso and paso["uid"] in nodos:
+    while paso and paso.get("uid") in nodos:
         info = nodos[paso["uid"]]
         if "VIAJO_CON" in paso:
-            relacion, paso = "VIAJO_CON", paso["VIAJO_CON"][0]
+            relacion = "VIAJO_CON"
+            sig = paso["VIAJO_CON"]
+            # En _path_, Dgraph devuelve el siguiente nodo como dict (o lista según versión)
+            paso = sig[0] if isinstance(sig, list) else sig
         elif "SIGUE_A" in paso:
-            relacion, paso = "SIGUE_A", paso["SIGUE_A"][0]
+            relacion = "SIGUE_A"
+            sig = paso["SIGUE_A"]
+            paso = sig[0] if isinstance(sig, list) else sig
         else:
             relacion, paso = "DESTINO FINAL", None
 
