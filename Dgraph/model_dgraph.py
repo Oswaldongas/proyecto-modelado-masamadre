@@ -92,22 +92,27 @@ schema = """
 # Req 1: Destinos visitados o guardados por usuarios con >= 2 intereses en común
 QUERY_REQ1 = """
     query req1($user_id: string) {
+      # Ubica al usuario base (índice hash) y guarda sus visitas e intereses en variables
       me as var(func: eq(user_id, $user_id)) {
-        visited_by_me as VISITO
-        my_interests as INTERESADO_EN
+        visited_by_me as VISITO          # Destinos ya visitados (para excluirlos después)
+        my_interests as INTERESADO_EN    # Etiquetas de interés del usuario
       }
     
+      # Parte desde sus intereses y navega en reversa (~) hacia otros usuarios
       var(func: uid(my_interests)) {
         ~INTERESADO_EN @filter(NOT uid(me)) {
+          # Cuenta cuántos intereses de cada candidato coinciden con my_interests
           shared_cnt as count(INTERESADO_EN @filter(uid(my_interests)))
         }
       }
     
+      # Filtra usuarios afines (>= 2 intereses en común) y recolecta destinos nuevos
       similar_users as var(func: uid(shared_cnt)) @filter(ge(val(shared_cnt), 2)) {
         rec_visito as VISITO @filter(NOT uid(visited_by_me))
         rec_deseos as GUARDO_EN_DESEOS @filter(NOT uid(visited_by_me))
       }
     
+      # Bloque de salida: devuelve los destinos sugeridos y quiénes los respaldan
       recomendaciones(func: uid(rec_visito, rec_deseos)) {
         destination_id
         name
@@ -122,25 +127,31 @@ QUERY_REQ1 = """
 # Req 2: Influenciadores (> 100 seguidores) a >= 3 saltos con likes de 2do grado
 QUERY_REQ2 = """
     query req2($user_id: string) {
+      # Nodo origen: conexiones directas del usuario
       me as var(func: eq(user_id, $user_id)) {
         s1 as SIGUE_A
         v1 as VIAJO_CON
       }
+      # 1er grado (1 salto): excluye al usuario base para evitar ciclos
       h1 as var(func: uid(s1, v1)) @filter(NOT uid(me)) {
         s2 as SIGUE_A
         v2 as VIAJO_CON
       }
+      # 2do grado (2 saltos): captura publicaciones con like y avanza al 3er salto
       h2 as var(func: uid(s2, v2)) @filter(NOT uid(me, h1)) {
         liked_posts as DIO_FAVORITO
         s3 as SIGUE_A
         v3 as VIAJO_CON
       }
+      # 3er grado (3 saltos)
       h3 as var(func: uid(s3, v3)) @filter(NOT uid(me, h1, h2)) {
         s4 as SIGUE_A
         v4 as VIAJO_CON
       }
+      # 4to grado (4 saltos)
       h4 as var(func: uid(s4, v4)) @filter(NOT uid(me, h1, h2, h3))
 
+      # Influenciadores (> 100 seguidores) a 3 saltos con posts likeados por h2
       hop3(func: uid(h3)) @filter(gt(follower_count, 100)) {
         user_id
         name
@@ -155,6 +166,7 @@ QUERY_REQ2 = """
         }
       }
 
+      # Influenciadores (> 100 seguidores) a 4 saltos con posts likeados por h2
       hop4(func: uid(h4)) @filter(gt(follower_count, 100)) {
         user_id
         name
@@ -174,12 +186,15 @@ QUERY_REQ2 = """
 # Req 3: Rutas indirectas con escala entre origen y destino (rating >= 4.0)
 QUERY_REQ3 = """
     query req3($origin_id: string, $dest_id: string) {
+      # Ubica la ciudad de salida
       origen(func: eq(destination_id, $origin_id)) {
         destination_id
         name
+        # Primer salto: ciudades escala + facetas de transporte y calificación
         CONECTA_CON @facets(transport_type, rating) {
           destination_id
           name
+          # Segundo salto: conexiones desde la escala que llegan al destino final
           CONECTA_CON @facets(transport_type, rating) @filter(eq(destination_id, $dest_id)) {
             destination_id
             name
@@ -192,6 +207,7 @@ QUERY_REQ3 = """
 # Req 4: Sugerencias de compañeros (no amigos directos, mismo destino/mes o >= 2 amigos en común)
 QUERY_REQ4 = """
     query req4($user_id: string) {
+      # Obtiene contactos directos y destinos visitados (con la faceta month) del usuario
       me(func: eq(user_id, $user_id)) {
         uid
         f1 as SIGUE_A
@@ -203,14 +219,18 @@ QUERY_REQ4 = """
         }
       }
 
+      # Unifica todo el círculo directo en una sola variable
       direct as var(func: uid(f1, f2, f3))
 
+      # Evalúa al resto de usuarios excluyendo a me y a sus contactos directos
       candidates(func: type(Usuario)) @filter(NOT uid(me, direct)) {
         user_id
         name
+        # Conexiones compartidas con el círculo directo (para contar amigos en común)
         sigue_direct: SIGUE_A @filter(uid(direct)) { uid }
         seguido_por_direct: ~SIGUE_A @filter(uid(direct)) { uid }
         viajo_direct: VIAJO_CON @filter(uid(direct)) { uid }
+        # Filtra solo los destinos que también visitó me, trayendo su faceta month
         VISITO @facets(month) @filter(uid(my_visits)) {
           destination_id
           name
@@ -222,6 +242,7 @@ QUERY_REQ4 = """
 # Req 5: Destinos cercanos (< 100 km), misma categoría y al menos 1 interés en común
 QUERY_REQ5 = """
     query req5($dest_id: string) {
+      # Ubica el destino de referencia, su categoría y sus etiquetas
       base(func: eq(destination_id, $dest_id)) {
         destination_id
         name
@@ -229,6 +250,7 @@ QUERY_REQ5 = """
         TIENE_TAG {
           name
         }
+        # Recorre destinos vecinos leyendo la distancia_km guardada en la arista
         CERCANO_A @facets(distancia_km) {
           destination_id
           name
@@ -243,17 +265,84 @@ QUERY_REQ5 = """
 
 # Req 6: Camino más corto entre dos usuarios por SIGUE_A o VIAJO_CON
 QUERY_REQ6 = """
+    query req6($from_id: string, $to_id: string) {
+      # Localiza ambos extremos de la búsqueda
+      A as var(func: eq(user_id, $from_id))
+      B as var(func: eq(user_id, $to_id))
 
+      # Algoritmo nativo shortestPath recorriendo únicamente SIGUE_A o VIAJO_CON
+      path as shortest(from: uid(A), to: uid(B)) {
+        SIGUE_A
+        VIAJO_CON
+      }
+
+      # Recupera los datos de cada viajero que forma parte de la ruta encontrada
+      route(func: uid(path)) {
+        uid
+        user_id
+        name
+      }
+    }
     """
 
 # Req 7: Destinos en tendencia en la red de 1er y 2do grado
 QUERY_REQ7 = """
+    query req7($user_id: string) {
+      # Usuario base y sus conexiones directas
+      me as var(func: eq(user_id, $user_id)) {
+        f1 as SIGUE_A
+        f2 as VIAJO_CON
+      }
+      # 1er grado (h1): captura sus destinos visitados/deseados y avanza un salto
+      h1 as var(func: uid(f1, f2)) @filter(NOT uid(me)) {
+        d1_v as VISITO
+        d1_w as GUARDO_EN_DESEOS
+        s1 as SIGUE_A
+        s2 as VIAJO_CON
+      }
+      # 2do grado (h2): amigos de amigos (sin repetir me ni h1) y sus destinos
+      h2 as var(func: uid(s1, s2)) @filter(NOT uid(me, h1)) {
+        d2_v as VISITO
+        d2_w as GUARDO_EN_DESEOS
+      }
 
+      # Reúne todos los destinos con actividad y desglosa interacciones por grado (~)
+      trending(func: uid(d1_v, d1_w, d2_v, d2_w)) {
+        destination_id
+        name
+        country
+        h1_v: ~VISITO @filter(uid(h1)) { uid }
+        h1_w: ~GUARDO_EN_DESEOS @filter(uid(h1)) { uid }
+        h2_v: ~VISITO @filter(uid(h2)) { uid }
+        h2_w: ~GUARDO_EN_DESEOS @filter(uid(h2)) { uid }
+      }
+    }
     """
 
 # Req 8: Comunidades con mismo presupuesto y >= 3 destinos en común con el mismo estilo
 QUERY_REQ8 = """
+    query req8($user_id: string) {
+      # Obtiene el presupuesto del usuario y guarda sus destinos visitados
+      me(func: eq(user_id, $user_id)) {
+        uid
+        budget_category
+        my_dests as VISITO
+      }
 
+      # Recorre todos los demás usuarios y trae solo los destinos en común con sus tags
+      users(func: type(Usuario)) @filter(NOT uid(me)) {
+        user_id
+        name
+        budget_category
+        VISITO @filter(uid(my_dests)) {
+          destination_id
+          name
+          TIENE_TAG {
+            name
+          }
+        }
+      }
+    }
     """
 
 def create_schema(client):
@@ -439,7 +528,7 @@ def bulk_insert(client):
         user_ids[2]: [user_ids[1]],
     }
 
-    # 4. Nodos Publicacion
+    # Nodos Publicacion
     posts_data = [
         {
             "bnode": "_:post_1",
@@ -652,9 +741,12 @@ def print_results(titulo, rows, fields, vacio):
 
 # Req 1 (Opción 17)
 def get_travel_recommendations(client, user_id):
+    # Ejecuta la consulta DQL en transacción de solo lectura
     data = run_query(client, QUERY_REQ1, {"$user_id": str(user_id)})
     rows = []
+
     for dest in data.get("recomendaciones", []):
+        # Usa un conjunto (set) para unir UIDs y evitar contar doble si alguien visitó y también guardó el lugar
         uids = {u["uid"] for u in dest.get("users_visito", []) + dest.get("users_deseos", [])}
         if uids:
             rows.append({
@@ -663,6 +755,7 @@ def get_travel_recommendations(client, user_id):
                 "total": len(uids),
             })
 
+    # Ordena de mayor a menor cantidad de viajeros afines (y alfabéticamente en caso de empate)
     rows.sort(key=lambda r: (-r["total"], r["destino"]))
     print_results(
         f"Recomendaciones de Viaje para {user_id}", rows,
@@ -675,13 +768,17 @@ def get_travel_recommendations(client, user_id):
 def get_travel_influencers(client, user_id):
     data = run_query(client, QUERY_REQ2, {"$user_id": str(user_id)})
     rows = []
+
+    # Revisa tanto los influenciadores a 3 saltos (hop3) como a 4 saltos (hop4)
     for saltos, bloque in [(3, "hop3"), (4, "hop4")]:
         for inf in data.get(bloque, []):
+            # Extrae sin duplicados los destinos mencionados en sus publicaciones likeadas por el 2do grado
             destinos = sorted({
                 d["destination_id"]
                 for p in inf.get("PUBLICO", [])
                 for d in p.get("REFERENTE_A", [])
             })
+            # Solo incluye al influenciador si tiene al menos una publicación validada con destino
             if destinos:
                 rows.append({
                     "usuario": f"{inf['name']} ({inf['user_id']})",
@@ -702,13 +799,19 @@ def get_travel_influencers(client, user_id):
 def get_route_connections(client, origin_id="DEST-GDL", dest_id="DEST-CUN"):
     data = run_query(client, QUERY_REQ3, {"$origin_id": origin_id, "$dest_id": dest_id})
     rows = []
+
+    # Recorre los dos niveles de salto: origen -> escala (stop) -> destino final (fin)
     for orig in data.get("origen", []):
         for stop in orig.get("CONECTA_CON", []):
+            # Dgraph devuelve las facetas con el formato "NOMBRE_ARISTA|nombre_faceta"
             r1 = float(stop.get("CONECTA_CON|rating", 0))
             t1 = stop.get("CONECTA_CON|transport_type", "N/A")
+
             for fin in stop.get("CONECTA_CON", []):
                 r2 = float(fin.get("CONECTA_CON|rating", 0))
                 t2 = fin.get("CONECTA_CON|transport_type", "N/A")
+
+                # Valida que ambos tramos de la ruta tengan calificación >= 4.0
                 if r1 >= 4.0 and r2 >= 4.0:
                     rows.append({
                         "escala": f"{stop['destination_id']} - {stop['name']}",
@@ -731,19 +834,25 @@ def get_suggested_companions(client, user_id):
         print("Usuario no encontrado.")
         return
     me = me_list[0]
+
+    # Crea un conjunto de tuplas (destino, mes) con los viajes del usuario base
     mis_viajes = {(v["destination_id"], v.get("VISITO|month")) for v in me.get("my_visits", [])}
 
     rows = []
     for cand in data.get("candidates", []):
+        # Unifica en un set los amigos directos compartidos (evitando contar doble por distintas aristas)
         amigos = {
             u["uid"]
             for u in cand.get("sigue_direct", []) + cand.get("seguido_por_direct", []) + cand.get("viajo_direct", [])
         }
+        # Detecta destinos visitados en exactamente el mismo mes que el usuario base
         coincidencias = sorted({
             v["destination_id"]
             for v in cand.get("VISITO", [])
             if (v["destination_id"], v.get("VISITO|month")) in mis_viajes
         })
+
+        # Cumple si tiene >= 2 amigos en común O si coincidió en destino y mes
         if len(amigos) >= 2 or coincidencias:
             rows.append({
                 "viajero": f"{cand['name']} ({cand['user_id']})",
@@ -751,6 +860,7 @@ def get_suggested_companions(client, user_id):
                 "destinos": ", ".join(coincidencias) or "Ninguno",
             })
 
+    # Prioriza candidatos con más amigos en común
     rows.sort(key=lambda r: (-r["amigos"], r["viajero"]))
     print_results(
         f"Sugerencias de Compañeros de Viaje para {user_id}", rows,
@@ -770,9 +880,13 @@ def get_nearby_destinations(client, dest_id="DEST-CUN"):
     base = base_list[0]
     tags_base = {t["name"] for t in base.get("TIENE_TAG", [])}
     rows = []
+
     for alt in base.get("CERCANO_A", []):
+        # Lee la faceta distancia_km de la arista CERCANO_A
         dist = float(alt.get("CERCANO_A|distancia_km", 9999))
         tags_alt = [t["name"] for t in alt.get("TIENE_TAG", [])]
+
+        # Filtra: distancia < 100 km, misma categoría y al menos 1 tag en común (intersección &)
         if dist < 100 and alt.get("category") == base.get("category") and (tags_base & set(tags_alt)):
             rows.append({
                 "destino": f"{alt['name']} ({alt['destination_id']})",
@@ -789,3 +903,109 @@ def get_nearby_destinations(client, dest_id="DEST-CUN"):
     )
 
 
+# Req 6 (Opción 22)
+def get_shortest_connection(client, from_id, to_id):
+    data = run_query(client, QUERY_REQ6, {"$from_id": str(from_id), "$to_id": str(to_id)})
+    # Diccionario auxiliar para traducir cada UID a su nombre y user_id
+    nodos = {n["uid"]: n for n in data.get("route", [])}
+    # Dgraph devuelve el orden exacto de la ruta en la llave especial "_path_"
+    path_list = data.get("_path_") or []
+    paso = path_list[0] if path_list else None
+
+    rows = []
+    # Recorre la cadena enlazada nodo por nodo hasta llegar al destino final
+    while paso and paso["uid"] in nodos:
+        info = nodos[paso["uid"]]
+        if "VIAJO_CON" in paso:
+            relacion, paso = "VIAJO_CON", paso["VIAJO_CON"][0]
+        elif "SIGUE_A" in paso:
+            relacion, paso = "SIGUE_A", paso["SIGUE_A"][0]
+        else:
+            relacion, paso = "DESTINO FINAL", None
+
+        rows.append({
+            "viajero": f"{info['name']} ({info['user_id']})",
+            "relacion": relacion,
+        })
+
+    # El número de saltos es el total de nodos en la ruta menos 1
+    print_results(
+        f"Camino Más Corto ({max(len(rows) - 1, 0)} saltos): {from_id} -> {to_id}", rows,
+        [("Viajero", "viajero"), ("Relación siguiente salto", "relacion")],
+        "No existe una ruta de conexión entre ambos viajeros.",
+    )
+
+
+# Req 7 (Opción 23)
+def get_trending_destinations(client, user_id):
+    data = run_query(client, QUERY_REQ7, {"$user_id": str(user_id)})
+    rows = []
+
+    for d in data.get("trending", []):
+        # Suma visitas + deseos de amigos directos (1er grado) y amigos de amigos (2do grado)
+        g1 = len(d.get("h1_v", [])) + len(d.get("h1_w", []))
+        g2 = len(d.get("h2_v", [])) + len(d.get("h2_w", []))
+        if g1 + g2 > 0:
+            rows.append({
+                "destino": f"{d['name']} ({d['destination_id']}) - {d['country']}",
+                "g1": g1,
+                "g2": g2,
+                "total": g1 + g2,
+            })
+
+    # Ordena por total acumulado y desempata dando prioridad a interacciones de 1er grado
+    rows.sort(key=lambda r: (-r["total"], -r["g1"], r["destino"]))
+    print_results(
+        f"Destinos en Tendencia en la Red de {user_id}", rows,
+        [("Destino", "destino"), ("Interacciones 1er grado", "g1"),
+         ("Interacciones 2do grado", "g2"), ("Total acumulado", "total")],
+        "No se encontraron interacciones en 1er y 2do grado.",
+    )
+
+
+# Req 8 (Opción 24)
+def get_travel_communities(client, user_id):
+    data = run_query(client, QUERY_REQ8, {"$user_id": str(user_id)})
+    me_list = data.get("me") or []
+    if not me_list:
+        print("Usuario no encontrado.")
+        return
+    me = me_list[0]
+    mi_presupuesto = me.get("budget_category")
+
+    rows = []
+    for peer in data.get("users", []):
+        comunes = peer.get("VISITO", [])
+        # Descarta rápido si tienen distinto presupuesto o menos de 3 destinos compartidos
+        if peer.get("budget_category") != mi_presupuesto or len(comunes) < 3:
+            continue
+
+        # Cuenta cuántas veces aparece cada etiqueta entre los destinos visitados en común
+        conteo_tags = {}
+        for d in comunes:
+            for t in d.get("TIENE_TAG", []):
+                conteo_tags[t["name"]] = conteo_tags.get(t["name"], 0) + 1
+
+        # Filtra las etiquetas que aparecen en al menos 3 destinos compartidos (mismo estilo)
+        tags_estilo = sorted(t for t, c in conteo_tags.items() if c >= 3)
+        if tags_estilo:
+            # Conserva únicamente los destinos compartidos que pertenecen a ese estilo dominante
+            destinos = [
+                f"{d['destination_id']} ({d['name']})"
+                for d in comunes
+                if any(t["name"] in tags_estilo for t in d.get("TIENE_TAG", []))
+            ]
+            if len(destinos) >= 3:
+                rows.append({
+                    "viajero": f"{peer['name']} ({peer['user_id']})",
+                    "presupuesto": peer["budget_category"],
+                    "destinos": ", ".join(destinos),
+                    "tags": ", ".join(tags_estilo),
+                })
+
+    print_results(
+        f"Comunidades de Viaje Afines para {user_id}", rows,
+        [("Viajero afín", "viajero"), ("Presupuesto", "presupuesto"),
+         ("Destinos compartidos", "destinos"), ("Etiquetas coincidentes", "tags")],
+        "No se encontraron usuarios afines con el mismo presupuesto y estilo.",
+    )
