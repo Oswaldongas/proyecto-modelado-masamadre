@@ -58,6 +58,43 @@ CREATE_RESERVATIONS_BY_DESTINATION_TABLE = """
     ) WITH CLUSTERING ORDER BY (reservation_date ASC, reservation_id ASC)
 """
 
+# Req 6: searches_by_destination
+CREATE_SEARCHES_BY_DESTINATION_TABLE = """
+    CREATE TABLE IF NOT EXISTS searches_by_destination (
+        destination TEXT,
+        search_timestamp TIMESTAMP,
+        user_id UUID,
+        search_type TEXT,
+        travel_date TIMESTAMP,
+        PRIMARY KEY ((destination), search_timestamp, user_id)
+    ) WITH CLUSTERING ORDER BY (search_timestamp DESC, user_id ASC)
+"""
+
+# Req 7: completed_trips_by_user
+CREATE_COMPLETED_TRIPS_BY_USER_TABLE = """
+    CREATE TABLE IF NOT EXISTS completed_trips_by_user (
+        user_id UUID,
+        trip_end_date TIMESTAMP,
+        reservation_id UUID,
+        destination_city TEXT,
+        trip_type TEXT,
+        total_amount FLOAT,
+        PRIMARY KEY ((user_id), trip_end_date, reservation_id)
+    ) WITH CLUSTERING ORDER BY (trip_end_date DESC, reservation_id ASC)
+"""
+
+# Req 8: cancellations_by_user
+CREATE_CANCELLATIONS_BY_USER_TABLE = """
+    CREATE TABLE IF NOT EXISTS cancellations_by_user (
+        user_id UUID,
+        cancellation_date TIMESTAMP,
+        reservation_id UUID,
+        destination_city TEXT,
+        cancellation_reason TEXT,
+        PRIMARY KEY ((user_id), cancellation_date, reservation_id)
+    ) WITH CLUSTERING ORDER BY (cancellation_date DESC, reservation_id ASC)
+"""
+
 # Query statements
 # Req 1: las 20 reservaciones más recientes de un usuario
 SELECT_RESERVATIONS_BY_USER = """
@@ -104,6 +141,31 @@ SELECT_RESERVATIONS_BY_DESTINATION_MONTH = """
     LIMIT 100
 """
 
+# Req 6: las últimas 50 búsquedas hacia un destino (de cualquier usuario)
+SELECT_SEARCHES_BY_DESTINATION = """
+    SELECT destination, search_timestamp, user_id, search_type, travel_date
+    FROM searches_by_destination
+    WHERE destination = ?
+    LIMIT 50
+"""
+
+# Req 7: los últimos 10 viajes completados de un usuario
+SELECT_COMPLETED_TRIPS_BY_USER = """
+    SELECT user_id, trip_end_date, reservation_id, destination_city, trip_type, total_amount
+    FROM completed_trips_by_user
+    WHERE user_id = ?
+    LIMIT 10
+"""
+
+# Req 8: cancelaciones de un usuario en un rango de fechas
+SELECT_CANCELLATIONS_BY_USER_DATE_RANGE = """
+    SELECT user_id, cancellation_date, reservation_id, destination_city, cancellation_reason
+    FROM cancellations_by_user
+    WHERE user_id = ?
+      AND cancellation_date >= ?
+      AND cancellation_date < ?
+"""
+
 # Sample data
 USERS = [
     (uuid.UUID("a1b2c3d4-0000-4000-8000-000000000001"), "Usuario demo (datos para los 8 requerimientos)"),
@@ -120,7 +182,12 @@ CITIES = [
 ]
 ORIGINS = ['Guadalajara', 'Ciudad de México', 'Monterrey', 'Tijuana', 'Puebla']
 SEARCH_TYPES = ['vuelo', 'hotel']
+TRIP_TYPES = ['vuelo', 'hotel', 'ambos']
 RESERVATION_STATUSES = ['Confirmado', 'Completado', 'Cancelado']
+CANCELLATION_REASONS = [
+    'Cambio de planes', 'Problemas de salud', 'Encontró un mejor precio',
+    'Vuelo reprogramado', 'Motivos de trabajo', 'Error al reservar'
+]
 FLIGHT_FILTERS = ['{"escalas": 0}', '{"precio_max": 5000}', '{"aerolinea": "Volaris"}', '{"clase": "turista"}']
 HOTEL_FILTERS = ['{"rating_min": 4}', '{"amenidades": ["Wi-Fi gratuito"]}', '{"precio_max": 2500}', '{"desayuno": true}']
 
@@ -240,6 +307,12 @@ def new_reservation(user_id, start_date, end_date, city=None, status=None):
         else:
             status = 'Cancelado' if fake.random_int(1, 100) <= 20 else 'Confirmado'
 
+    cancellation_date, cancellation_reason = None, None
+    if status == 'Cancelado':
+        limit = max(min(trip_start, TODAY), reservation_date + datetime.timedelta(days=1))
+        cancellation_date = random_date(reservation_date + datetime.timedelta(hours=1), limit)
+        cancellation_reason = fake.random_element(CANCELLATION_REASONS)
+
     return {
         "user_id": user_id,
         "reservation_id": new_uuid(),
@@ -247,6 +320,10 @@ def new_reservation(user_id, start_date, end_date, city=None, status=None):
         "destination_city": city or fake.random_element(CITIES),
         "total_amount": random_amount(),
         "status": status,
+        "trip_end_date": trip_end,
+        "trip_type": fake.random_element(TRIP_TYPES),
+        "cancellation_date": cancellation_date,
+        "cancellation_reason": cancellation_reason,
     }
 
 
@@ -277,7 +354,10 @@ def bulk_insert(session):
     # Prepare statements
     res_user_stmt = session.prepare("INSERT INTO reservations_by_user (user_id, reservation_date, reservation_id, destination_city, total_amount, status) VALUES (?, ?, ?, ?, ?, ?)")
     res_dest_stmt = session.prepare("INSERT INTO reservations_by_destination (destination_city, month, reservation_date, reservation_id, user_id, total_amount) VALUES (?, ?, ?, ?, ?, ?)")
+    completed_stmt = session.prepare("INSERT INTO completed_trips_by_user (user_id, trip_end_date, reservation_id, destination_city, trip_type, total_amount) VALUES (?, ?, ?, ?, ?, ?)")
+    cancel_stmt = session.prepare("INSERT INTO cancellations_by_user (user_id, cancellation_date, reservation_id, destination_city, cancellation_reason) VALUES (?, ?, ?, ?, ?)")
     search_user_stmt = session.prepare("INSERT INTO searches_by_user (user_id, search_timestamp, search_id, search_type, origin, destination, travel_date, filters_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    search_dest_stmt = session.prepare("INSERT INTO searches_by_destination (destination, search_timestamp, user_id, search_type, travel_date) VALUES (?, ?, ?, ?, ?)")
 
     random_users = 55
     users = [u for u, _ in USERS] + [new_uuid() for _ in range(random_users)]
@@ -297,10 +377,16 @@ def bulk_insert(session):
             fake.random_element(users), datetime.datetime(2025, 12, 1),
             datetime.datetime(2025, 12, 31, 23, 59, 59), city='Cancún'))
 
-    # Datos fijos para que el usuario demo tenga resultados en las consultas
+    # Datos fijos para que el usuario demo tenga resultados en todas las consultas
+    for _ in range(12):
+        reservations.append(new_reservation(
+            DEMO_USER_ID, datetime.datetime(2025, 7, 1), datetime.datetime(2026, 6, 30), status='Completado'))
     for _ in range(8):
         reservations.append(new_reservation(
             DEMO_USER_ID, datetime.datetime(2026, 1, 1), datetime.datetime(2026, 6, 30)))
+    for _ in range(4):
+        reservations.append(new_reservation(
+            DEMO_USER_ID, datetime.datetime(2026, 1, 5), datetime.datetime(2026, 6, 30), status='Cancelado'))
     minutes = set()
     while len(minutes) < 8:
         minutes.add(fake.random_int(0, 1439))
@@ -312,26 +398,43 @@ def bulk_insert(session):
     # Cada dato se guarda en todas las tablas que lo consultan
     res_user_data = []
     res_dest_data = []
+    completed_data = []
+    cancel_data = []
     for r in reservations:
         res_user_data.append((r["user_id"], r["reservation_date"], r["reservation_id"],
                               r["destination_city"], r["total_amount"], r["status"]))
         res_dest_data.append((r["destination_city"], month_of(r["reservation_date"]), r["reservation_date"],
                               r["reservation_id"], r["user_id"], r["total_amount"]))
+        if r["status"] == 'Completado':
+            completed_data.append((r["user_id"], r["trip_end_date"], r["reservation_id"],
+                                   r["destination_city"], r["trip_type"], r["total_amount"]))
+        elif r["status"] == 'Cancelado':
+            cancel_data.append((r["user_id"], r["cancellation_date"], r["reservation_id"],
+                                r["destination_city"], r["cancellation_reason"]))
 
     search_user_data = []
+    search_dest_data = []
     for s in searches:
         search_user_data.append((s["user_id"], s["search_timestamp"], s["search_id"], s["search_type"],
                                  s["origin"], s["destination"], s["travel_date"], s["filters_used"]))
+        search_dest_data.append((s["destination"], s["search_timestamp"], s["user_id"],
+                                 s["search_type"], s["travel_date"]))
 
     # Execute batch inserts
     execute_batch(session, res_user_stmt, res_user_data)
     execute_batch(session, res_dest_stmt, res_dest_data)
+    execute_batch(session, completed_stmt, completed_data)
+    execute_batch(session, cancel_stmt, cancel_data)
     execute_batch(session, search_user_stmt, search_user_data)
+    execute_batch(session, search_dest_stmt, search_dest_data)
 
     print("Filas insertadas por tabla:")
     print(f"  reservations_by_user          {len(res_user_data)}")
     print(f"  reservations_by_destination   {len(res_dest_data)}")
+    print(f"  completed_trips_by_user       {len(completed_data)}")
+    print(f"  cancellations_by_user         {len(cancel_data)}")
     print(f"  searches_by_user              {len(search_user_data)}")
+    print(f"  searches_by_destination       {len(search_dest_data)}")
 
 
 def create_keyspace(session, keyspace, replication_factor):
@@ -344,6 +447,9 @@ def create_schema(session):
     session.execute(CREATE_RESERVATIONS_BY_USER_TABLE)
     session.execute(CREATE_SEARCHES_BY_USER_TABLE)
     session.execute(CREATE_RESERVATIONS_BY_DESTINATION_TABLE)
+    session.execute(CREATE_SEARCHES_BY_DESTINATION_TABLE)
+    session.execute(CREATE_COMPLETED_TRIPS_BY_USER_TABLE)
+    session.execute(CREATE_CANCELLATIONS_BY_USER_TABLE)
 
 
 def init_cassandra(session, keyspace=KEYSPACE, replication_factor=REPLICATION_FACTOR):
@@ -352,8 +458,11 @@ def init_cassandra(session, keyspace=KEYSPACE, replication_factor=REPLICATION_FA
     create_schema(session)
 
 
+
+
 def reset_data(session):
-    for table in ("reservations_by_user", "searches_by_user", "reservations_by_destination"):
+    for table in ("reservations_by_user", "searches_by_user", "reservations_by_destination",
+                  "searches_by_destination", "completed_trips_by_user", "cancellations_by_user"):
         session.execute(f"TRUNCATE {table}")
     print("Tablas vaciadas.")
 
@@ -441,9 +550,34 @@ def get_reservations_by_destination_month(session, city, month):
                "No se encontraron reservaciones para ese destino y mes.")
 
 
+# Req 6: Get the last 50 searches to a destination
+def get_searches_by_destination(session, destination):
+    log.info(f"Retrieving latest searches to destination: {destination}")
+    stmt = session.prepare(SELECT_SEARCHES_BY_DESTINATION)
+    rows = session.execute(stmt, [destination])
+    print_rows(rows, f"Últimas 50 búsquedas hacia: {destination}",
+               [("Búsqueda", "search_timestamp"), ("Destino", "destination"), ("Usuario", "user_id"),
+                ("Tipo", "search_type"), ("Fecha de viaje", "travel_date")],
+               "No se encontraron búsquedas para ese destino.")
 
 
+# Req 7: Get the last 10 completed trips of a user
+def get_completed_trips_by_user(session, user_id):
+    log.info(f"Retrieving completed trips for user: {user_id}")
+    stmt = session.prepare(SELECT_COMPLETED_TRIPS_BY_USER)
+    rows = session.execute(stmt, [user_id])
+    print_rows(rows, f"Últimos 10 viajes completados del usuario: {user_id}",
+               [("Reservación", "reservation_id"), ("Usuario", "user_id"), ("Fin del viaje", "trip_end_date"),
+                ("Destino", "destination_city"), ("Tipo de viaje", "trip_type"), ("Monto", "total_amount")],
+               "No se encontraron viajes completados para este usuario.")
 
 
-
-
+# Req 8: Get the cancelled reservations of a user in a date range
+def get_cancellations_by_user(session, user_id, start_date, end_date):
+    log.info(f"Retrieving cancellations for user {user_id} from {start_date} to {end_date}")
+    stmt = session.prepare(SELECT_CANCELLATIONS_BY_USER_DATE_RANGE)
+    rows = session.execute(stmt, [user_id, start_date, next_day(end_date)])
+    print_rows(rows, f"Cancelaciones del usuario: {user_id} (del {start_date:%Y-%m-%d} al {end_date:%Y-%m-%d})",
+               [("Reservación", "reservation_id"), ("Usuario", "user_id"), ("Cancelada el", "cancellation_date"),
+                ("Destino", "destination_city"), ("Motivo", "cancellation_reason")],
+               "No se encontraron cancelaciones en ese rango.")

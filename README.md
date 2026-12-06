@@ -159,15 +159,20 @@ Hay 7 índices, uno o dos por consulta: el de texto en `destinations` (en españ
 Los datos de prueba salen siempre iguales (menos los `ObjectId`) y cada consulta tiene datos garantizados con los valores por defecto del menú. La opción **e** corre `explain()` de los requerimientos 2, 3, 5, 7 y 8, con índice y sin índice (`$natural`), para comparar cuántas llaves y documentos revisa cada una.
 
 ## Cassandra
-Guarda el historial en el keyspace `viajes_masamadre`. Cada dato se escribe en varias tablas, una por cada consulta que se necesita, para que cada consulta lea una sola partición sin `ALLOW FILTERING`. Tablas implementadas:
+Guarda el historial en el keyspace `viajes_masamadre`. Cada dato se escribe en varias tablas, una por cada consulta que se necesita, para que cada consulta lea una sola partición sin `ALLOW FILTERING`. Las 6 tablas:
 
 | Tabla | Partition key | Clustering key | Opciones |
 |---|---|---|---|
 | `reservations_by_user` | `user_id` | `reservation_date DESC, reservation_id` | 9, 10 |
 | `searches_by_user` | `user_id` | `search_timestamp DESC, search_id` | 11, 12 |
 | `reservations_by_destination` | `(destination_city, month)` | `reservation_date, reservation_id` | 13 |
+| `searches_by_destination` | `destination` | `search_timestamp DESC, user_id` | 14 |
+| `completed_trips_by_user` | `user_id` | `trip_end_date DESC, reservation_id` | 15 |
+| `cancellations_by_user` | `user_id` | `cancellation_date DESC, reservation_id` | 16 |
 
-Las inserciones usan sentencias preparadas. Pendiente: las tablas y consultas de las opciones 14 a 16 (`searches_by_destination`, `completed_trips_by_user` y `cancellations_by_user`).
+Cada reservación se guarda en `reservations_by_user` y en `reservations_by_destination`, y además en `completed_trips_by_user` si está completada o en `cancellations_by_user` si está cancelada. Cada búsqueda se guarda en `searches_by_user` y en `searches_by_destination`.
+
+Los datos de prueba los genera Faker con semilla fija, así que salen iguales en cada corrida. Las inserciones usan sentencias preparadas y lotes de 10 filas. El usuario demo tiene datos garantizados para las 8 consultas, y con la opción `u` del menú se puede cambiar de usuario.
 
 ## Dgraph
 Guarda la información como un grafo con 4 tipos de nodo (`Usuario`, `Destino`, `Publicacion` e `Interes`) conectados por relaciones como `SIGUE_A`, `VIAJO_CON`, `VISITO`, `INTERESADO_EN`, `TIENE_TAG`, `CERCANO_A` y `CONECTA_CON`. Algunas relaciones tienen propiedades (*facets*), como `distancia_km` en `CERCANO_A` o `rating` en `CONECTA_CON`, y todas se declaran con `@reverse` para recorrerlas en ambos sentidos. Así las recomendaciones y rutas se resuelven recorriendo conexiones, sin cruces pesados.

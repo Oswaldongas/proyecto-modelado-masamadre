@@ -70,7 +70,7 @@ def get_cassandra():
 
 
 def run_cassandra(opcion):
-    """Opciones 9 a 13 del menú (requerimientos 1 a 5 de Cassandra)."""
+    """Opciones 9 a 16 del menú (requerimientos 1 a 8 de Cassandra)."""
     session = get_cassandra()
     if session is None:
         print("No hay conexión con Cassandra. ¿Está prendido el contenedor?\n")
@@ -90,6 +90,14 @@ def run_cassandra(opcion):
         city = input("Ciudad (vacío = Cancún): ").strip() or "Cancún"
         month = input("Mes AAAA-MM (vacío = 2025-12): ").strip() or "2025-12"
         cassandra_model.get_reservations_by_destination_month(session, city, month)
+    elif opcion == 14:
+        destination = input("Destino (vacío = Cancún): ").strip() or "Cancún"
+        cassandra_model.get_searches_by_destination(session, destination)
+    elif opcion == 15:
+        cassandra_model.get_completed_trips_by_user(session, cassandra_user_id)
+    elif opcion == 16:
+        start_date, end_date = cassandra_model.get_date_range(inicio_defecto="2026-01-01", fin_defecto="2026-12-31")
+        cassandra_model.get_cancellations_by_user(session, cassandra_user_id, start_date, end_date)
 
 
 
@@ -183,7 +191,7 @@ if __name__ == "__main__":
             run_mongo(int(opcion))
         elif opcion.lower() == "e":
             run_mongo("e")
-        elif opcion in [str(n) for n in range(9, 14)]:
+        elif opcion in [str(n) for n in range(9, 17)]:
             run_cassandra(int(opcion))
         elif opcion.lower() == "u":
             cassandra_user_id = cassandra_model.set_user_id()
