@@ -138,7 +138,7 @@ Cada opción pide sus parámetros con un valor por defecto (Enter = valor por de
 Las consultas se prueban con el **usuario demo**, Valeria Ramírez Ortega (`a1b2c3d4-0000-4000-8000-000000000001`), que es el usuario por defecto del menú.
 
 ## Datos compartidos (Data/base_data.py)
-Para hacer las 24 consultas con un mismo usuario, las bases usan los mismos usuarios y destinos. Están en `Data/base_data.py`:
+Para hacer las 24 consultas con un mismo usuario, los usuarios y destinos base están centralizados en `Data/base_data.py`. MongoDB y Dgraph usan los 60 usuarios de este módulo; Cassandra usa los mismos 5 primeros `user_id` (incluido el usuario demo) y genera aparte el resto de sus usuarios. Así, el usuario demo es el mismo en las tres bases:
 
 - **USERS:** 60 usuarios con `user_id` (UUID), nombre, email y categoría de presupuesto (`mochilero`, `intermedio` o `lujo`). Los `user_id` son fijos (`a1b2c3d4-0000-4000-8000-000000000001` a `...000000000060`). El primero es el usuario demo (`DEMO_USER_ID`), y los primeros 5 tienen nombres fijos.
 - **DESTINATIONS:** las 12 ciudades con id (`DEST-CUN`, `DEST-GDL`, ...), país, categoría, coordenadas, etiquetas, aeropuerto, título, descripción y precio base. Cancún, Playa del Carmen y Tulum son de playa y están a menos de 100 km entre vecinos; Querétaro y San Miguel de Allende son culturales y están a unos 52 km.
@@ -172,7 +172,7 @@ Guarda el historial en el keyspace `viajes_masamadre`. Cada dato se escribe en v
 
 Cada reservación se guarda en `reservations_by_user` y en `reservations_by_destination`, y además en `completed_trips_by_user` si está completada o en `cancellations_by_user` si está cancelada. Cada búsqueda se guarda en `searches_by_user` y en `searches_by_destination`.
 
-Los datos de prueba los genera Faker con semilla fija, así que salen iguales en cada corrida. Las inserciones usan sentencias preparadas y lotes de 10 filas. El usuario demo tiene datos garantizados para las 8 consultas, y con la opción `u` del menú se puede cambiar de usuario.
+Los datos de prueba los genera Faker con semilla fija, así que salen iguales en cada corrida. Los 5 primeros usuarios tienen los mismos `user_id` que en `Data/base_data.py` (el primero es el usuario demo) y los otros 55 se generan en el propio módulo. Las inserciones usan sentencias preparadas y lotes de 10 filas. El usuario demo tiene datos garantizados para las 8 consultas, y con la opción `u` del menú se puede cambiar de usuario.
 
 ## Dgraph
 Guarda la información como un grafo con 4 tipos de nodo (`Usuario`, `Destino`, `Publicacion` e `Interes`) conectados por relaciones como `SIGUE_A`, `VIAJO_CON`, `VISITO`, `INTERESADO_EN`, `TIENE_TAG`, `CERCANO_A` y `CONECTA_CON`. Algunas relaciones tienen propiedades (*facets*), como `distancia_km` en `CERCANO_A` o `rating` en `CONECTA_CON`, y todas se declaran con `@reverse` para recorrerlas en ambos sentidos. Así las recomendaciones y rutas se resuelven recorriendo conexiones, sin cruces pesados.
